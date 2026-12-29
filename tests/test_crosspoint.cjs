@@ -7,7 +7,25 @@ const {runInNewContext} = require("node:vm");
 
 const source = readFileSync(resolve(__dirname, "../flibusta/plugin.js"), "utf8");
 
-async function setup({status = 200, body = '{"reader_login":true,"device_code":true}', writeError = false, config,
+test("OTA preserves settings and the reader session, and sends codes only in the POST body", () => {
+  const manifest = require("../flibusta/manifest.json");
+  const device = require("../flibusta/device.json");
+  assert.equal(manifest.name, "flibusta");
+  assert.deepEqual([...manifest.files].sort(), ["README.md", "device.json", "manifest.json", "plugin.js"]);
+  assert.deepEqual(device.config, {file: "config.json"});
+  assert.deepEqual(device.token, {file: "token.json", path: "access_token"});
+  assert.equal(device.auth.type, "password");
+  assert.equal(device.auth.request.method, "POST");
+  assert.equal(device.auth.request.url, "{cfg.server}/api/crosspoint/start");
+  assert.equal(device.browse.method, "POST");
+  assert.equal(device.browse.search.url ?? device.browse.url, "{cfg.server}/api/crosspoint/catalog");
+  assert.equal(device.browse.headers["Content-Type"], "application/x-www-form-urlencoded");
+  assert.equal(device.browse.headers.Authorization, "Bearer {token}");
+  assert.equal(device.browse.fields.description, "description"); // Details before Fetch, including on hints
+  assert.match(device.browse.search.body, /(?:^|&)q=\{query\}(?:&|$)/);
+});
+
+async function setup({status = 200, body = '{"reader_login":true}', writeError = false, config,
   token, updater, failAfter, failedReadback = false, sessionStatus = 200,
   root = "/plugins", capabilities = "catalog.bundle_install,catalog.version_tracking", updaterExists = false,
   mkdirError = false, otaAvailable = true, updaterName = "flibusta-update", mkdirRace = false} = {}) {
@@ -72,7 +90,7 @@ async function setup({status = 200, body = '{"reader_login":true,"device_code":t
     submit: () => submit({preventDefault() {}})};
 }
 
-test("first setup needs only the address, then sends the reader to the QR code", async () => {
+test("first setup needs only the address, then explains code entry on the reader", async () => {
   const page = await setup();
   assert.ok(!source.includes('name="code"'));
   page.server.value = "library.example";
@@ -80,13 +98,13 @@ test("first setup needs only the address, then sends the reader to the QR code",
   assert.equal(page.requests[0][1], "https://library.example/api/crosspoint/status");
   assert.deepEqual(page.writes, [{path: "/plugins/flibusta/config.json",
     data: {server: "https://library.example", dest_dir: "/Books/Flibusta"}}]);
-  assert.match(page.message.textContent, /QR-код/);
+  assert.match(page.message.textContent, /\/web.*лупу.*8 цифр/);
   assert.equal(page.button.textContent, "Проверить подключение");
   assert.equal(page.help.hidden, true);
 });
 
 test("wrong library or an old server cannot replace settings", async () => {
-  for (const opts of [{status: 404}, {body: "<html>"}, {body: "{}"}]) {
+  for (const opts of [{status: 404}, {body: "<html>"}, {body: "{}"}, {body: '{"device_code":true}'}]) {
     const page = await setup(opts);
     await page.submit();
     assert.equal(page.writes.length, 0);
@@ -107,7 +125,7 @@ test("check connection distinguishes active and expired reader sessions", async 
     await page.submit();
     assert.equal(page.writes.length, 0);
     assert.equal(page.requests[1][2].Authorization, "Bearer reader");
-    assert.match(page.message.textContent, sessionStatus === 200 ? /Подключено/ : /QR-код/);
+    assert.match(page.message.textContent, sessionStatus === 200 ? /Подключено/ : /\/web.*лупу.*8 цифр/);
   }
 });
 
@@ -332,7 +350,7 @@ test("opening settings checks the saved session instead of trusting a token file
     const page = await setup({...original, sessionStatus});
     assert.equal(page.startupRequests[1][1], "https://old.example/api/crosspoint/me");
     assert.match(page.message.textContent, sessionStatus === 200 ? /Подключено/ :
-      sessionStatus === 401 ? /QR-код/ : /проверить вход/);
+      sessionStatus === 401 ? /\/web.*лупу.*8 цифр/ : /проверить вход/);
     assert.equal(page.writes.length, 0);
   }
 });

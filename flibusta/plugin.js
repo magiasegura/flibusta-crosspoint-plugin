@@ -33,7 +33,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const otaButton = container.querySelector("[data-enable-ota]");
   const help = container.querySelector("[data-help]");
   const status = container.querySelector('[role="status"]');
-  const instructions = "Выключите веб-сервер читалки. Откройте Flibusta и отсканируйте QR-код телефоном. Подтвердите вход в Telegram.";
+  const instructions = "Выключите веб-сервер читалки. Отправьте боту /web. На читалке откройте Flibusta, нажмите лупу и введите 8 цифр из ответа.";
   let savedConfig = {};
   const updateButton = () => {
     const saved = !!savedConfig.server && serverInput.value.trim() === savedConfig.server;
@@ -128,7 +128,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const checkLibrary = async (base) => {
     const result = await api.relay("GET", base + "/api/crosspoint/status", {}, "");
     let supported = false;
-    try { supported = JSON.parse(result.body).device_code === true; } catch { /* Older library. */ }
+    try { supported = JSON.parse(result.body).reader_login === true; } catch { /* Older library. */ }
     if (result.status !== 200 || !supported) {
       throw new Error("Библиотека недоступна. Проверьте адрес и Wi-Fi или обновите сервер библиотеки.");
     }

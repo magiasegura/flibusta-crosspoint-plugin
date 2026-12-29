@@ -1,8 +1,8 @@
 {
   "name": "flibusta",
   "title": "Flibusta",
-  "description": "Сканируйте QR-код с читалки и ищите книги.",
-  "version": "1.2.7",
+  "description": "Введите код из Telegram через лупу на читалке.",
+  "version": "1.2.8",
   "mount": "settings",
   "files": ["manifest.json", "device.json", "plugin.js", "README.md"]
 }

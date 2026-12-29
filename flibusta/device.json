@@ -1,29 +1,29 @@
 {
   "title": "Flibusta",
-  "description": "Вход через Telegram. Для поиска нажмите лупу.",
+  "description": "Получите код у бота командой /web. Введите его через лупу.",
   "config": {"file": "config.json"},
   "token": {"file": "token.json", "path": "access_token"},
   "auth": {
-    "type": "device_code",
+    "type": "password",
     "request": {
-      "method": "POST", "url": "{cfg.server}/api/crosspoint/pair",
+      "method": "POST", "url": "{cfg.server}/api/crosspoint/start",
       "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "reader=1"
-    },
-    "poll": {
-      "method": "POST", "url": "{cfg.server}/api/crosspoint/poll",
-      "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "device_code={device_code}"
     }
   },
   "browse": {
     "format": "json",
-    "url": "{cfg.server}/api/crosspoint/books?offset={offset}&limit={limit}",
-    "headers": {"Authorization": "Bearer {token}"},
+    "method": "POST", "url": "{cfg.server}/api/crosspoint/catalog",
+    "headers": {"Authorization": "Bearer {token}", "Content-Type": "application/x-www-form-urlencoded"},
+    "body": "offset={offset}&limit={limit}",
     "items": "items",
-    "fields": {"id": "id", "title": "title", "author": "author"},
+    "fields": {
+      "id": "id", "title": "title", "author": "author",
+      "detail_author": "byline", "description": "description"
+    },
     "page_size": 8,
-    "lists": [{"title": "Лупа → название или автор"}],
+    "lists": [{"title": "Flibusta"}],
     "search": {
-      "url": "{cfg.server}/api/crosspoint/books?q={query}&offset={offset}&limit={limit}"
+      "body": "q={query}&offset={offset}&limit={limit}"
     }
   },
   "download": {
