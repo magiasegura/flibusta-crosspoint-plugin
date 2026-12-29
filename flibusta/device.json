@@ -1,8 +1,19 @@
 {
   "title": "Flibusta",
-  "description": "Поиск и скачивание книг.",
+  "description": "Вход через Telegram. Для поиска нажмите лупу.",
   "config": {"file": "config.json"},
-  "token": {"file": "config.json", "path": "access_token"},
+  "token": {"file": "token.json", "path": "access_token"},
+  "auth": {
+    "type": "device_code",
+    "request": {
+      "method": "POST", "url": "{cfg.server}/api/crosspoint/pair",
+      "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "reader=1"
+    },
+    "poll": {
+      "method": "POST", "url": "{cfg.server}/api/crosspoint/poll",
+      "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "device_code={device_code}"
+    }
+  },
   "browse": {
     "format": "json",
     "url": "{cfg.server}/api/crosspoint/books?offset={offset}&limit={limit}",
@@ -10,7 +21,7 @@
     "items": "items",
     "fields": {"id": "id", "title": "title", "author": "author"},
     "page_size": 8,
-    "lists": [{"title": "Нажмите на лупу"}],
+    "lists": [{"title": "Лупа → название или автор"}],
     "search": {
       "url": "{cfg.server}/api/crosspoint/books?q={query}&offset={offset}&limit={limit}"
     }

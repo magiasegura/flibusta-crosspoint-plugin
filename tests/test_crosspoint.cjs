@@ -7,12 +7,13 @@ const {runInNewContext} = require("node:vm");
 
 const source = readFileSync(resolve(__dirname, "../flibusta/plugin.js"), "utf8");
 
-async function setup({status = 200, body = '{"access_token":"reader-token"}', writeError = false, config,
+async function setup({status = 200, body = '{"reader_login":true,"device_code":true}', writeError = false, config,
+  token, updater, failAfter, failedReadback = false, sessionStatus = 200,
   root = "/plugins", capabilities = "catalog.bundle_install,catalog.version_tracking", updaterExists = false,
   mkdirError = false, otaAvailable = true, updaterName = "flibusta-update", mkdirRace = false} = {}) {
   let render, submit, saveFolder, enableOta;
   const server = {value: "https://library.example/"};
-  const code = {value: "1234 5678"};
+  const help = {};
   const folder = {value: "/Books/Flibusta"};
   const button = {disabled: false};
   const folderButton = {disabled: false, addEventListener: (_event, handler) => { saveFolder = handler; }};
@@ -20,11 +21,12 @@ async function setup({status = 200, body = '{"access_token":"reader-token"}', wr
   const message = {textContent: ""};
   const writes = [], requests = [], localRequests = [];
   const form = {
-    elements: {server, code, dest_dir: folder},
+    elements: {server, dest_dir: folder},
     querySelector: (selector) => selector === "[data-save-folder]" ? folderButton : button,
     addEventListener: (_event, handler) => { submit = handler; }
   };
   const container = {querySelector: (selector) => {
+    if (selector === "[data-help]") return help;
     if (selector === "form") return form;
     return selector === "[data-enable-ota]" ? otaButton : message;
   }};
@@ -39,7 +41,8 @@ async function setup({status = 200, body = '{"access_token":"reader-token"}', wr
           ? [{name: updaterName, isDirectory: true}] : []};
       if (url === "/mkdir") return {ok: !mkdirError && !mkdirRace, status: mkdirRace ? 400 : mkdirError ? 500 : 200,
         text: async () => mkdirRace ? "Folder already exists" : "Failed to create folder"};
-      return {ok: !!config, json: async () => config};
+      const data = url.includes("token.json") ? token : url.includes("device.json") ? updater : config;
+      return {ok: !!data, status: data ? 200 : 404, json: async () => data};
     }
   });
   assert.equal(typeof render, "function", "register synchronously for the CrossPoint loader");
@@ -47,48 +50,74 @@ async function setup({status = 200, body = '{"access_token":"reader-token"}', wr
     dir: root + "/flibusta",
     relay: async (...args) => {
       requests.push(args);
-      if (args[0] === "GET") return {status: otaAvailable ? 200 : 404,
-        body: otaAvailable ? '{"items":[{"id":"flibusta"}]}' : "<html>Old server</html>"};
+      if (args[1].endsWith("/me")) return {status: sessionStatus, body: '{"connected":true}'};
+      if (args[1].endsWith("/updates")) return {status: otaAvailable ? 200 : 404,
+        body: otaAvailable ? '{"items":[{"id":"flibusta","base":"https://example/","files":["device.json","plugin.js","README.md","manifest.json"]}]}' : "<html>Old server</html>"};
       return {status, body};
     },
     writeFile: async (path, encoded) => {
       if (writeError) throw new Error("SD full");
-      writes.push({path, data: JSON.parse(Buffer.from(encoded, "base64").toString("utf8"))});
+      const data = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
+      writes.push({path, data});
+      if (failedReadback) return;
+      if (path.endsWith("/config.json")) config = data;
+      if (path.endsWith("/token.json")) token = data;
+      if (path.endsWith("/device.json")) updater = data;
+      if (writes.length === failAfter) throw new Error("SD interrupted");
     }
   });
-  return {server, code, folder, button, message, writes, requests, localRequests, saveFolder, enableOta,
+  if (!config) server.value = "https://library.example/";
+  const startupRequests = requests.splice(0);
+  return {startupRequests, stored: () => ({config, token, updater}), server, help, folder, button, message, writes, requests, localRequests, saveFolder, enableOta,
     submit: () => submit({preventDefault() {}})};
 }
 
-test("setup uses the reader relay and stores a session without retaining the login code", async () => {
+test("first setup needs only the address, then sends the reader to the QR code", async () => {
   const page = await setup();
+  assert.ok(!source.includes('name="code"'));
+  page.server.value = "library.example";
   await page.submit();
-  assert.equal(page.requests.length, 1);
-  assert.equal(page.requests[0][1], "https://library.example/api/crosspoint/login");
-  assert.equal(page.requests[0][3], "code=12345678");
-  assert.deepEqual(page.writes, [
-    {path: "/plugins/flibusta/config.json", data: {
-      server: "https://library.example", access_token: "reader-token", dest_dir: "/Books/Flibusta"
-    }}
-  ]);
-  assert.equal(page.code.value, "");
-  assert.match(page.message.textContent, /Подключено/);
-  assert.equal(page.button.disabled, false);
+  assert.equal(page.requests[0][1], "https://library.example/api/crosspoint/status");
+  assert.deepEqual(page.writes, [{path: "/plugins/flibusta/config.json",
+    data: {server: "https://library.example", dest_dir: "/Books/Flibusta"}}]);
+  assert.match(page.message.textContent, /QR-код/);
+  assert.equal(page.button.textContent, "Проверить подключение");
+  assert.equal(page.help.hidden, true);
 });
 
-test("a refused code cannot overwrite the reader's existing settings", async () => {
-  const page = await setup({status: 401, body: '{"error":"Код устарел"}'});
-  await page.submit();
-  assert.equal(page.writes.length, 0);
-  assert.equal(page.message.textContent, "Код устарел");
-  assert.equal(page.button.disabled, false);
+test("wrong library or an old server cannot replace settings", async () => {
+  for (const opts of [{status: 404}, {body: "<html>"}, {body: "{}"}]) {
+    const page = await setup(opts);
+    await page.submit();
+    assert.equal(page.writes.length, 0);
+    assert.match(page.message.textContent, /Проверьте адрес/);
+  }
 });
 
-test("an old server returning HTML reports the missing API without saving it", async () => {
-  const page = await setup({body: "<html>Sign in</html>"});
+test("a successful SD write is checked before reporting success", async () => {
+  const page = await setup({failedReadback: true});
   await page.submit();
-  assert.equal(page.writes.length, 0);
-  assert.match(page.message.textContent, /Обновите веб-сервис/);
+  assert.match(page.message.textContent, /не сохранились/);
+});
+
+test("check connection distinguishes active and expired reader sessions", async () => {
+  for (const sessionStatus of [200, 401]) {
+    const page = await setup({config: {server: "https://library.example"},
+      token: {access_token: "reader"}, sessionStatus});
+    await page.submit();
+    assert.equal(page.writes.length, 0);
+    assert.equal(page.requests[1][2].Authorization, "Bearer reader");
+    assert.match(page.message.textContent, sessionStatus === 200 ? /Подключено/ : /QR-код/);
+  }
+});
+
+test("changing libraries clears the old token before saving a different address", async () => {
+  const page = await setup({config: {server: "https://old.example"}, token: {access_token: "secret"}});
+  page.server.value = "https://new.example";
+  await page.submit();
+  assert.deepEqual(page.writes[0], {path: "/plugins/flibusta/token.json", data: {}});
+  assert.equal(page.writes[1].data.server, "https://new.example");
+  assert.ok(!JSON.stringify(page.requests).includes("secret"));
 });
 
 test("invalid URL schemes and credentials never reach the relay", async () => {
@@ -101,14 +130,6 @@ test("invalid URL schemes and credentials never reach the relay", async () => {
   }
 });
 
-test("a malformed code is refused locally", async () => {
-  const page = await setup();
-  page.code.value = "1234";
-  await page.submit();
-  assert.equal(page.requests.length, 0);
-  assert.match(page.message.textContent, /8 цифр/);
-});
-
 test("a failed SD write cannot report a successful connection", async () => {
   const page = await setup({writeError: true});
   await page.submit();
@@ -117,24 +138,23 @@ test("a failed SD write cannot report a successful connection", async () => {
 });
 
 test("changing the folder preserves the server and session without another login", async () => {
-  const config = {server: "https://library.example", access_token: "existing-token", dest_dir: "/Old"};
+  const config = {server: "https://library.example", dest_dir: "/Old"};
   const page = await setup({config});
   assert.equal(page.folder.value, "/Old");
   page.folder.value = " /Книги//Фантастика/ ";
   page.server.value = "https://other.example";
-  page.code.value = "";
   await page.saveFolder();
   assert.equal(page.requests.length, 0);
   assert.deepEqual(page.writes[0].data, {...config, dest_dir: "/Книги/Фантастика"});
   assert.match(page.message.textContent, /Папка сохранена/);
 });
 
-test("new login uses the selected folder", async () => {
+test("new setup uses the selected folder", async () => {
   const page = await setup();
   page.folder.value = "/Reading";
   await page.submit();
   assert.equal(page.writes[0].data.dest_dir, "/Reading");
-  assert.match(page.message.textContent, /Книги сохраняются в \/Reading/);
+  assert.match(page.message.textContent, /Библиотека доступна/);
 });
 
 test("empty folder uses the default and SD root is allowed", async () => {
@@ -150,7 +170,7 @@ test("missing configuration cannot be overwritten by a folder-only save", async 
   const page = await setup();
   await page.saveFolder();
   assert.equal(page.writes.length, 0);
-  assert.match(page.message.textContent, /Сначала подключите/);
+  assert.match(page.message.textContent, /Сначала сохраните/);
 });
 
 test("invalid paths cannot overwrite settings or consume a login code", async () => {
@@ -185,7 +205,7 @@ test("OTA installs a separate native updater without touching the session or boo
     assert.equal(updater.config, undefined);
     assert.equal(updater.token, undefined);
     assert.ok(!JSON.stringify(updater).includes("secret"));
-    assert.match(page.message.textContent, /OTA включено/);
+    assert.match(page.message.textContent, /Обновления включены/);
     const mkdir = page.localRequests.find((request) => request.url === "/mkdir");
     assert.ok(mkdir.options.body instanceof FormData, "use the same multipart request as CrossPoint's file manager");
     assert.equal(mkdir.options.body.get("path"), root);
@@ -211,7 +231,7 @@ test("OTA rechecks a folder created between listing and mkdir", async () => {
   const page = await setup({config: {server: "https://library.example"}, mkdirRace: true});
   await page.enableOta();
   assert.equal(page.writes.length, 1);
-  assert.match(page.message.textContent, /OTA включено/);
+  assert.match(page.message.textContent, /Обновления включены/);
 });
 
 test("a failed mkdir exposes the HTTP status, path and device response", async () => {
@@ -228,13 +248,13 @@ test("unsupported firmware or failed folder creation cannot report OTA success",
     const page = await setup({config: {server: "https://library.example"}, ...options});
     await page.enableOta();
     assert.equal(page.writes.length, 0);
-    assert.doesNotMatch(page.message.textContent, /OTA включено/);
+    assert.doesNotMatch(page.message.textContent, /Обновления включены/);
     assert.equal(page.button.disabled, false);
   }
 });
 
 test("oversized UTF-8 settings preserve the existing configuration", async () => {
-  const config = {server: "https://library.example", access_token: "old-token", dest_dir: "/Old"};
+  const config = {server: "https://library.example", dest_dir: "/Old"};
   const page = await setup({config});
   page.folder.value = "/" + "Книги/".repeat(240);
   await page.saveFolder();
@@ -246,7 +266,7 @@ test("oversized UTF-8 settings preserve the existing configuration", async () =>
 });
 
 test("new sign-in cannot replace working settings with an oversized configuration", async () => {
-  const page = await setup({config: {server: "https://library.example", access_token: "old-token"}});
+  const page = await setup();
   page.folder.value = "/" + "Книги/".repeat(240);
   await page.submit();
   assert.equal(page.writes.length, 0);
@@ -254,7 +274,7 @@ test("new sign-in cannot replace working settings with an oversized configuratio
 });
 
 test("the config size limit counts bytes and accepts the boundary", async () => {
-  const config = {server: "https://library.example", access_token: "old-token", dest_dir: "/"};
+  const config = {server: "https://library.example", dest_dir: "/"};
   const overhead = Buffer.byteLength(JSON.stringify(config));
   const count = Math.floor((2048 - overhead) / 2);
   const folder = "/" + "я".repeat(count) + "a".repeat((2048 - overhead) % 2);
@@ -266,4 +286,53 @@ test("the config size limit counts bytes and accepts the boundary", async () => 
   await page.saveFolder();
   assert.equal(page.writes.length, 1);
   assert.match(page.message.textContent, /2048/);
+});
+
+const original = {
+  config: {server: "https://old.example", dest_dir: "/Reading"},
+  token: {access_token: "private"},
+  updater: {browse: {url: "https://old.example/api/crosspoint/updates"}, download: {dest_dir: "/.plugins"}}
+};
+
+test("changing server retargets a legacy updater without replacing its other settings", async () => {
+  const page = await setup({...original, updaterExists: true, updaterName: "FLIBUSTA-UPDATE", root: "/.plugins"});
+  page.server.value = "https://new.example";
+  await page.submit();
+  assert.equal(page.writes[0].path, "/.plugins/FLIBUSTA-UPDATE/device.json");
+  assert.equal(page.stored().updater.browse.url, "https://new.example/api/crosspoint/updates");
+  assert.deepEqual(page.stored().updater.download, original.updater.download);
+  assert.deepEqual(page.stored().token, {});
+  assert.equal(page.stored().config.dest_dir, "/Reading");
+  assert.ok(!JSON.stringify(page.requests).includes("private"));
+});
+
+test("no write if new OTA unavailable or UTF-8 settings too large", async () => {
+  for (const otaAvailable of [false, true]) {
+    const page = await setup({...original, updaterExists: true, otaAvailable});
+    page.server.value = "https://new.example";
+    if (otaAvailable) page.folder.value = "/" + "я".repeat(1500);
+    await page.submit();
+    assert.equal(page.writes.length, 0);
+    assert.deepEqual(page.stored(), original);
+  }
+});
+
+test("restores address, OTA and token after each interrupted SD write", async () => {
+  for (const failAfter of [1, 2, 3]) {
+    const page = await setup({...original, updaterExists: true, failAfter});
+    page.server.value = "https://new.example";
+    await page.submit();
+    assert.deepEqual(page.stored(), original);
+    assert.match(page.message.textContent, /SD interrupted/);
+  }
+});
+
+test("opening settings checks the saved session instead of trusting a token file", async () => {
+  for (const sessionStatus of [200, 401, 503]) {
+    const page = await setup({...original, sessionStatus});
+    assert.equal(page.startupRequests[1][1], "https://old.example/api/crosspoint/me");
+    assert.match(page.message.textContent, sessionStatus === 200 ? /Подключено/ :
+      sessionStatus === 401 ? /QR-код/ : /проверить вход/);
+    assert.equal(page.writes.length, 0);
+  }
 });
