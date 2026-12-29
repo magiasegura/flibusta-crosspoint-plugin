@@ -45,3 +45,19 @@ python scripts/build_release.py
 Архив в `dist/` не содержит адресов или сеансов. Для публикации на своём сервере
 запустите из flibusta-telegram-bot `python scripts/sync_crosspoint.py` и перезапустите web.
 [Описание SD-плагинов CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader/blob/develop/docs/sd-plugins.md).
+
+## Публикация на GitHub
+
+Обновите версию в `flibusta/manifest.json`, закоммитьте изменения и отправьте их в `main`.
+Для собственного описания релиза добавьте в тот же коммит файл `releases/vX.Y.Z.md`.
+Без него GitHub сформирует описание автоматически.
+
+Создайте и отправьте тег для этого коммита, например для версии 1.2.8:
+
+```sh
+git tag v1.2.8
+git push origin v1.2.8
+```
+
+GitHub Actions сверит тег с версией плагина, запустит тесты, соберёт ZIP и опубликует
+его в Releases. Публикация на GitHub не обновляет OTA-каталог вашего сервера.
