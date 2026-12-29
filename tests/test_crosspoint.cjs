@@ -11,6 +11,10 @@ test("OTA preserves settings and the reader session, and sends codes only in the
   const manifest = require("../flibusta/manifest.json");
   const device = require("../flibusta/device.json");
   assert.equal(manifest.name, "flibusta");
+  assert.equal(manifest.ui.schema, 1);
+  assert.ok(manifest.ui.home.books >= 1 && manifest.ui.home.books <= device.browse.page_size);
+  assert.equal(typeof manifest.ui.home.show_intro, "boolean");
+  assert.match(manifest.ui.details, /\{hint\}/);
   assert.deepEqual([...manifest.files].sort(), ["README.md", "device.json", "manifest.json", "plugin.js"]);
   assert.deepEqual(device.config, {file: "config.json"});
   assert.deepEqual(device.token, {file: "token.json", path: "access_token"});
@@ -65,6 +69,7 @@ async function setup({status = 200, body = '{"reader_login":true}', writeError =
           ? [{name: updaterName, isDirectory: true}] : []};
       if (url === "/mkdir") return {ok: !mkdirError && !mkdirRace, status: mkdirRace ? 400 : mkdirError ? 500 : 200,
         text: async () => mkdirRace ? "Folder already exists" : "Failed to create folder"};
+      if (url.includes("manifest.json")) return {ok: true, json: async () => require("../flibusta/manifest.json")};
       const data = url.includes("token.json") ? token : url.includes("device.json") ? updater : config;
       return {ok: !!data, status: data ? 200 : 404, json: async () => data};
     }

@@ -170,17 +170,20 @@ CrossPoint.registerPlugin(async (container, api) => {
     if (!listing.ok) throw new Error("Не удалось прочитать папку плагинов: HTTP " + listing.status);
     return (await listing.json()).find((entry) => entry.name.toLowerCase() === name);
   };
-  const updaterFor = (server) => ({
-    title: "Обновить Flibusta",
-    description: "Обновление плагина по Wi-Fi.",
-    browse: {
-      url: server + "/api/crosspoint/updates", items: "items",
-      fields: {id: "id", title: "title", version: "version", description: "description"},
-      compatibility: {firmware_family: "compatibility.firmware_family",
-        plugin_api_min: "compatibility.plugin_api_min", requires: "compatibility.requires"}
-    },
-    download: {dest_dir: root, bundle: {base: "base", files: "files", subdir: "{id}"}}
-  });
+  const updaterFor = async (server) => {
+    const labels = (await readJson("manifest.json").catch(() => null))?.ui?.updater;
+    return {
+      title: labels?.title || "Обновить Flibusta",
+      description: labels?.description || "Обновление плагина по Wi-Fi.",
+      browse: {
+        url: server + "/api/crosspoint/updates", items: "items",
+        fields: {id: "id", title: "title", version: "version", description: "description"},
+        compatibility: {firmware_family: "compatibility.firmware_family",
+          plugin_api_min: "compatibility.plugin_api_min", requires: "compatibility.requires"}
+      },
+      download: {dest_dir: root, bundle: {base: "base", files: "files", subdir: "{id}"}}
+    };
+  };
   const checkUpdates = async (base) => {
     const catalog = await api.relay("GET", base + "/api/crosspoint/updates", {}, "");
     let release;
@@ -219,7 +222,7 @@ CrossPoint.registerPlugin(async (container, api) => {
           }
         }
       }
-      await saveFiles([[root + "/" + (existing?.name || name) + "/device.json", updaterFor(savedConfig.server)]]);
+      await saveFiles([[root + "/" + (existing?.name || name) + "/device.json", await updaterFor(savedConfig.server)]]);
       status.textContent = "Обновления включены. На читалке откройте Плагины → " +
         "Обновить Flibusta и нажмите Update.";
     } catch (error) {
@@ -274,7 +277,7 @@ CrossPoint.registerPlugin(async (container, api) => {
         if (existing?.isDirectory) {
           await checkUpdates(base);
           const file = root + "/" + existing.name + "/device.json";
-          const updater = await readJson(file) || updaterFor(base);
+          const updater = await readJson(file) || await updaterFor(base);
           changes.push([file, {...updater, browse: {...updater.browse, url: base + "/api/crosspoint/updates"}}]);
         }
         if ((await readJson("token.json"))?.access_token) changes.push(["token.json", {}]);

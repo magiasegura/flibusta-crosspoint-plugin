@@ -1,26 +1,29 @@
-"""Build the public plugin ZIP without copying local credentials."""
+"""Validate the exact OTA bytes before writing the release artifact."""
 
+import hashlib
+import io
 import json
-import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-root = Path(__file__).resolve().parents[1]
-plugin = root / "flibusta"
-manifest = json.loads((plugin / "manifest.json").read_text(encoding="utf-8"))
-files = ("manifest.json", "device.json", "plugin.js", "README.md")
-if set(manifest["files"]) != set(files):
-    raise ValueError("Review the release file list before changing the public package")
-version = manifest["version"]
-if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-    raise ValueError("Expected a MAJOR.MINOR.PATCH version")
+from crosspoint_contract import PUBLIC_FILES, Release, prepare_files
 
-output = root / "dist" / f"flibusta-crosspoint-{version}.zip"
-output.parent.mkdir(exist_ok=True)
-with ZipFile(output, "w", ZIP_DEFLATED) as archive:
-    for name in files:
-        archive.write(plugin / name, "flibusta/" + name)
-with ZipFile(output) as archive:
-    assert archive.testzip() is None
-    assert set(archive.namelist()) == {"flibusta/" + name for name in files}
-print(output)
+
+def build(root: Path) -> Path:
+    source = root / "flibusta"
+    files = prepare_files({name: (source / name).read_bytes() for name in PUBLIC_FILES})
+    version = json.loads(files["manifest.json"])["version"]
+    out = io.BytesIO()
+    with ZipFile(out, "w", ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr("flibusta/" + name, data)
+    data = out.getvalue()
+    Release.unpack(data, version, hashlib.sha256(data).hexdigest())
+    output = root / "dist" / f"flibusta-crosspoint-{version}.zip"
+    output.parent.mkdir(exist_ok=True)
+    output.write_bytes(data)
+    return output
+
+
+if __name__ == "__main__":
+    print(build(Path(__file__).resolve().parents[1]))
