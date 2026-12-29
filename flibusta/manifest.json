@@ -2,7 +2,7 @@
   "name": "flibusta",
   "title": "Flibusta",
   "description": "Недавно добавленные книги. Для поиска нажмите лупу.",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "mount": "settings",
   "files": ["manifest.json", "device.json", "plugin.js", "README.md"],
   "ui": {

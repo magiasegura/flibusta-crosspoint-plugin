@@ -21,7 +21,7 @@
       "detail_author": "byline", "description": "description"
     },
     "page_size": 8,
-    "lists": [{"title": "Недавно добавлены"}],
+    "lists": [{"title": "Новинки · Поиск справа"}],
     "search": {
       "body": "q={query}&offset={offset}&limit={limit}&home=recent&intro=1"
     }
