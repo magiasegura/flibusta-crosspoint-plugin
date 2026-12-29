@@ -1,8 +1,8 @@
 {
   "name": "flibusta",
   "title": "Flibusta",
-  "description": "Введите код из Telegram через лупу на читалке.",
-  "version": "1.2.8",
+  "description": "Новые книги на главном экране. Поиск по лупе справа вверху.",
+  "version": "1.2.9",
   "mount": "settings",
   "files": ["manifest.json", "device.json", "plugin.js", "README.md"]
 }

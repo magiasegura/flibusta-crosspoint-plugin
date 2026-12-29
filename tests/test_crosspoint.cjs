@@ -22,6 +22,9 @@ test("OTA preserves settings and the reader session, and sends codes only in the
   assert.equal(device.browse.headers["Content-Type"], "application/x-www-form-urlencoded");
   assert.equal(device.browse.headers.Authorization, "Bearer {token}");
   assert.equal(device.browse.fields.description, "description"); // Details before Fetch, including on hints
+  assert.deepEqual(device.browse.lists, [{title: "Найти книгу →"}]);
+  assert.equal(device.browse.body, "home=recent");
+  assert.match(device.browse.search.body, /&home=recent/);
   assert.match(device.browse.search.body, /(?:^|&)q=\{query\}(?:&|$)/);
 });
 

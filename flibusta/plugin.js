@@ -33,7 +33,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const otaButton = container.querySelector("[data-enable-ota]");
   const help = container.querySelector("[data-help]");
   const status = container.querySelector('[role="status"]');
-  const instructions = "Выключите веб-сервер читалки. Отправьте боту /web. На читалке откройте Flibusta, нажмите лупу и введите 8 цифр из ответа.";
+  const instructions = "Выключите веб-сервер читалки. Отправьте боту /web. На читалке откройте Flibusta, нажмите лупу справа вверху и введите 8 цифр из ответа.";
   let savedConfig = {};
   const updateButton = () => {
     const saved = !!savedConfig.server && serverInput.value.trim() === savedConfig.server;
@@ -139,7 +139,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       const session = await api.relay("GET", savedConfig.server + "/api/crosspoint/me",
         {Authorization: "Bearer " + token}, "");
       if (session.status === 200 && JSON.parse(session.body).connected === true) {
-        status.textContent = "Подключено. На читалке нажмите лупу и введите название книги.";
+        status.textContent = "Подключено. На читалке нажмите лупу справа вверху и введите название книги.";
         return;
       }
       if (session.status !== 401) throw new Error("Не удалось проверить вход. Повторите позже.");

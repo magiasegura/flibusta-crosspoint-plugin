@@ -1,6 +1,6 @@
 {
   "title": "Flibusta",
-  "description": "Получите код у бота командой /web. Введите его через лупу.",
+  "description": "Лупа справа вверху открывает клавиатуру для входа и поиска.",
   "config": {"file": "config.json"},
   "token": {"file": "token.json", "path": "access_token"},
   "auth": {
@@ -14,16 +14,16 @@
     "format": "json",
     "method": "POST", "url": "{cfg.server}/api/crosspoint/catalog",
     "headers": {"Authorization": "Bearer {token}", "Content-Type": "application/x-www-form-urlencoded"},
-    "body": "offset={offset}&limit={limit}",
+    "body": "home=recent",
     "items": "items",
     "fields": {
       "id": "id", "title": "title", "author": "author",
       "detail_author": "byline", "description": "description"
     },
     "page_size": 8,
-    "lists": [{"title": "Flibusta"}],
+    "lists": [{"title": "Найти книгу →"}],
     "search": {
-      "body": "q={query}&offset={offset}&limit={limit}"
+      "body": "q={query}&offset={offset}&limit={limit}&home=recent"
     }
   },
   "download": {
