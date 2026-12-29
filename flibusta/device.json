@@ -1,6 +1,6 @@
 {
   "title": "Flibusta",
-  "description": "Лупа справа вверху открывает клавиатуру для входа и поиска.",
+  "description": "Недавно добавленные книги. Для поиска нажмите лупу.",
   "config": {"file": "config.json"},
   "token": {"file": "token.json", "path": "access_token"},
   "auth": {
@@ -21,9 +21,9 @@
       "detail_author": "byline", "description": "description"
     },
     "page_size": 8,
-    "lists": [{"title": "Найти книгу →"}],
+    "lists": [{"title": "Недавно добавлены"}],
     "search": {
-      "body": "q={query}&offset={offset}&limit={limit}&home=recent"
+      "body": "q={query}&offset={offset}&limit={limit}&home=recent&intro=1"
     }
   },
   "download": {

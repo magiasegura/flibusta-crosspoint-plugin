@@ -139,7 +139,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       const session = await api.relay("GET", savedConfig.server + "/api/crosspoint/me",
         {Authorization: "Bearer " + token}, "");
       if (session.status === 200 && JSON.parse(session.body).connected === true) {
-        status.textContent = "Подключено. На читалке нажмите лупу справа вверху и введите название книги.";
+        status.textContent = "Подключено. На главном экране — недавно добавленные книги. Для поиска нажмите лупу справа вверху и введите название или автора.";
         return;
       }
       if (session.status !== 401) throw new Error("Не удалось проверить вход. Повторите позже.");
